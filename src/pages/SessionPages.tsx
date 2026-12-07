@@ -7,7 +7,7 @@ import { VoiceRecorder } from '../components/VoiceRecorder';
 import { Field, Page, TranslatedBadge } from '../components/ui';
 import { formatDuration, formatWhen, messageOf, personName } from '../format';
 import { useI18n } from '../language';
-import type { CoveragePoint, FollowUp, Parent, Session, SessionBundle, SpokenLanguage, Student } from '../types';
+import type { CoveragePoint, FollowUp, Parent, ReferenceScript, Session, SessionBundle, SpokenLanguage, Student } from '../types';
 import type { MessageKey } from '../i18n';
 import { sampleConversation } from '../sampleConversation';
 
@@ -511,6 +511,106 @@ export function PointsPage() {
           <p className="empty">{t('points.empty')}</p>
         )}
       </section>
+      <ReferenceScriptCard />
     </Page>
+  );
+}
+
+const REFERENCE_MAX = 100000;
+
+function ReferenceScriptCard() {
+  const { t, lang } = useI18n();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const [saved, setSaved] = useState<ReferenceScript | null>(null);
+  const [draft, setDraft] = useState({ title: '', content: '' });
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    api<{ data: ReferenceScript }>('/reference-script')
+      .then((response) => {
+        setSaved(response.data);
+        setDraft({ title: response.data.title, content: response.data.content });
+      })
+      .catch((err) => setError(messageOf(err)));
+  }, []);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    setPending(true);
+    try {
+      const response = await api<{ data: ReferenceScript }>('/reference-script', {
+        method: 'PUT',
+        body: JSON.stringify(draft),
+      });
+      setSaved(response.data);
+      setDraft({ title: response.data.title, content: response.data.content });
+      setNotice(t('reference.saved'));
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const meta = saved?.updatedAt ? (
+    <p className="muted">
+      {t('reference.updated')}: {formatWhen(saved.updatedAt, lang)}
+      {saved.updatedByName ? ` · ${saved.updatedByName}` : ''} · {saved.content.length.toLocaleString()} {t('reference.chars')}
+    </p>
+  ) : null;
+
+  if (!isAdmin) {
+    return (
+      <section className="card stack">
+        <h2>{saved?.title || t('reference.title')}</h2>
+        <p className="muted">{t('reference.readLede')}</p>
+        {saved?.content ? (
+          <>
+            <button type="button" className="secondary" onClick={() => setOpen(!open)}>
+              {open ? t('reference.hide') : t('reference.show')}
+            </button>
+            {open ? <pre className="reference-script">{saved.content}</pre> : null}
+          </>
+        ) : (
+          <p className="empty">{t('reference.empty')}</p>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <form className="card form-grid" onSubmit={save}>
+      <h2>{t('reference.title')}</h2>
+      <p className="muted">{t('reference.lede')}</p>
+      {error ? <div className="banner danger">{error}</div> : null}
+      {notice ? <div className="banner ok">{notice}</div> : null}
+      {meta}
+      <Field label={t('reference.name')}>
+        <input
+          maxLength={200}
+          value={draft.title}
+          placeholder={t('reference.namePlaceholder')}
+          onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+        />
+      </Field>
+      <Field label={t('reference.content')} hint={`${draft.content.length.toLocaleString()} / ${REFERENCE_MAX.toLocaleString()} ${t('reference.chars')}`}>
+        <textarea
+          rows={18}
+          maxLength={REFERENCE_MAX}
+          value={draft.content}
+          placeholder={t('reference.placeholder')}
+          onChange={(event) => setDraft({ ...draft, content: event.target.value })}
+        />
+      </Field>
+      <div className="form-actions">
+        <button type="submit" disabled={pending}>{pending ? t('common.loading') : t('reference.save')}</button>
+      </div>
+    </form>
   );
 }

@@ -210,6 +210,18 @@ textarea { min-height: 96px; resize: vertical; }
 .row-between { display: flex; justify-content: space-between; gap: 0.7rem; align-items: center; }
 .muted { color: var(--ink-soft); }
 .empty { padding: 1.2rem 0.2rem; color: var(--ink-soft); }
+.reference-script {
+  margin: 0;
+  max-height: 60vh;
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.55;
+}
 .history-item { padding: 0.8rem 0; border-bottom: 1px solid var(--line); }
 .history-item:last-child { border-bottom: 0; }
 .history-item p { margin: 0.45rem 0 0; }

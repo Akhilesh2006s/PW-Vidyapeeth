@@ -242,6 +242,13 @@ export interface CoveragePoint {
   active: boolean;
 }
 
+export interface ReferenceScript {
+  title: string;
+  content: string;
+  updatedByName: string;
+  updatedAt: string | null;
+}
+
 export interface AuthPayload {
   token: string;
   user: User;

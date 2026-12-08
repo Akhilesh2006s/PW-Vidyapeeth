@@ -15,7 +15,9 @@ export function VoiceRecorder({
   disabled,
   submitting,
   onSubmit,
+  autoSubmitOnStop = false,
 }: {
+  autoSubmitOnStop?: boolean;
   disabled?: boolean;
   submitting?: boolean;
   onSubmit: (blob: Blob, durationSeconds: number, filename: string) => Promise<void>;
@@ -91,6 +93,15 @@ export function VoiceRecorder({
         });
         stopTracks();
         setState('ready');
+        if (autoSubmitOnStop) {
+          if (!blob.size || blob.size > MAX_AUDIO_BYTES) {
+            setError(!blob.size ? t('recorder.invalidFile') : t('recorder.fileTooLarge'));
+            return;
+          }
+          void onSubmit(blob, Math.round(currentElapsed() / 1000), filenameRef.current).catch(() => {
+            setError('Automatic upload failed. Retry using the submit button.');
+          });
+        }
       };
       const context = new AudioContext();
       const source = context.createMediaStreamSource(stream);
@@ -205,8 +216,10 @@ export function VoiceRecorder({
 
   async function submit() {
     if (!blobRef.current) return;
-    await onSubmit(blobRef.current, Math.round(currentElapsed() / 1000), filenameRef.current);
-    discard();
+    try {
+      await onSubmit(blobRef.current, Math.round(currentElapsed() / 1000), filenameRef.current);
+      discard();
+    } catch { setError('Upload failed. Please retry.'); }
   }
 
   const label =

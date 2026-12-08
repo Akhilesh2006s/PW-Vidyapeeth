@@ -97,7 +97,12 @@ export interface Admission {
   appliedAt?: string;
 }
 
+export type RegistrationField = "studentName" | "parentName" | "grade" | "relation" | "targetProgram" | "preferredLanguage" | "phone";
+
 export interface Session {
+  voiceRegistration?: boolean;
+  registrationStatus?: "pending" | "review" | "confirmed" | "unavailable";
+  registrationExtract?: Partial<Record<RegistrationField, { value: string; evidence: string }>> | null;
   id: string;
   title: string;
   language: SpokenLanguage;

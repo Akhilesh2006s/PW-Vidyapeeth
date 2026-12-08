@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, apiBlob } from '../api';
 import { useAuth } from '../auth';
 import { AnalysisView, TranscriptView } from '../components/AnalysisView';
+import { VoiceRegistrationReview } from '../components/VoiceRegistrationReview';
 import { VoiceRecorder } from '../components/VoiceRecorder';
 import { Field, Page, TranslatedBadge } from '../components/ui';
 import { formatDuration, formatWhen, messageOf, personName } from '../format';
@@ -64,6 +65,9 @@ export function NewSessionPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const [error, setError] = useState('');
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const { user } = useAuth();
   const [students, setStudents] = useState<Student[]>([]);
   const [parents, setParents] = useState<Parent[]>([]);
   const [form, setForm] = useState({
@@ -89,6 +93,18 @@ export function NewSessionPage() {
   return (
     <Page title={t('sessions.new')} lede={t('sessions.languageHint')}>
       {error ? <div className="banner danger">{error}</div> : null}
+      {user?.role === 'counsellor' ? <section className="card stack">
+        <h2>AI Voice Registration</h2>
+        <p>Start counselling without creating student or parent profiles first. Ask for their details during the conversation.</p>
+        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> All participants have agreed to recording and AI processing.</label>
+        <div><button type="button" disabled={!consent || voiceBusy} onClick={async () => {
+          setVoiceBusy(true); setError('');
+          try {
+            const response = await api<{data:Session}>('/sessions', {method:'POST', body:JSON.stringify({voiceRegistration:true, recordingConsent:true, language:form.language})});
+            navigate(`/sessions/${response.data.id}`);
+          } catch(err) {setError(messageOf(err));} finally {setVoiceBusy(false);}
+        }}>Start AI Voice Registration</button></div>
+      </section> : null}
       <form
         className="card form-grid"
         onSubmit={async (event) => {
@@ -96,7 +112,7 @@ export function NewSessionPage() {
           try {
             const response = await api<{ data: Session }>('/sessions', {
               method: 'POST',
-              body: JSON.stringify(form),
+              body: JSON.stringify({...form, studentId:form.studentId || undefined, parentId:form.parentId || undefined}),
             });
             navigate(`/sessions/${response.data.id}`);
           } catch (err) {
@@ -238,6 +254,7 @@ export function SessionPage() {
     } catch (err) {
       setPhase('idle');
       setError(messageOf(err));
+      if (session.voiceRegistration) throw err;
     }
   }
 
@@ -335,7 +352,7 @@ export function SessionPage() {
               <audio controls src={playback} />
             </section>
           ) : null}
-          {!playback && session.status !== 'processing' ? <VoiceRecorder disabled={phase !== 'idle'} submitting={phase === 'uploading'} onSubmit={submit} /> : null}
+          {!playback && session.status !== 'processing' ? <VoiceRecorder disabled={phase !== 'idle'} submitting={phase === 'uploading'} onSubmit={submit} autoSubmitOnStop={session.voiceRegistration} /> : null}
           {!bundle.transcript && session.status !== 'processing' ? (
             <form className="card stack" onSubmit={submitText}>
               <h2>{t('text.heading')}</h2>
@@ -365,6 +382,7 @@ export function SessionPage() {
         </div>
       ) : null}
       {active === 'transcript' ? <TranscriptView transcript={bundle.transcript} /> : null}
+      {session.voiceRegistration && session.status === 'completed' ? <VoiceRegistrationReview key={session.id + ':' + session.registrationStatus} session={session} onConfirmed={load} /> : null}
       {active === 'analysis' ? <AnalysisView analysis={bundle.analysis} session={session} /> : null}
       {active === 'follow' ? (
         <section className="card stack">

@@ -101,6 +101,10 @@ export type RegistrationField = "studentName" | "parentName" | "grade" | "relati
 
 export interface Session {
   voiceRegistration?: boolean;
+  phoneCallState?: 'starting' | 'queued' | 'in-progress' | 'awaiting-recording' | 'imported' | 'failed';
+  phoneCallNumber?: string;
+  phoneCallContact?: 'parent' | 'student';
+  phoneCallActive?: boolean;
   registrationStatus?: "pending" | "review" | "confirmed" | "unavailable";
   registrationExtract?: Partial<Record<RegistrationField, { value: string; evidence: string }>> | null;
   id: string;
@@ -259,3 +263,4 @@ export interface AuthPayload {
   user: User;
   counsellor: Counsellor | null;
 }
+

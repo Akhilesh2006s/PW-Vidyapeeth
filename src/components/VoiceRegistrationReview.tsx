@@ -12,7 +12,7 @@ const fields: Array<[RegistrationField,string]> = [
 
 export function VoiceRegistrationReview({session,onConfirmed}:{session:Session;onConfirmed:()=>Promise<void>}) {
   const {user}=useAuth();
-  const [form,setForm]=useState(()=>Object.fromEntries(fields.map(([key])=>[key,session.registrationExtract?.[key]?.value || ''])) as Record<RegistrationField,string>);
+  const [form,setForm]=useState(()=>Object.fromEntries(fields.map(([key])=>[key,session.registrationExtract?.[key]?.value || (key==='phone' && session.phoneCallState==='imported' && session.phoneCallContact==='parent' ? session.phoneCallNumber : '') || ''])) as Record<RegistrationField,string>);
   const [verified,setVerified]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -31,9 +31,10 @@ export function VoiceRegistrationReview({session,onConfirmed}:{session:Session;o
           <option value="">Not provided</option>
           {(key==='relation'?['father','mother','guardian','other']:['en','te','mixed']).map(v=><option key={v} value={v}>{v}</option>)}
         </select>:<input value={form[key]} required={key!=='targetProgram'} onChange={e=>{setForm({...form,[key]:e.target.value});setVerified(false);}} />}
-        <small className="muted">{session.registrationExtract?.[key]?.evidence || 'Not extracted'}</small>
+        <small className="muted">{session.registrationExtract?.[key]?.evidence || (key==='phone' && session.phoneCallState==='imported' && session.phoneCallContact==='parent' ? 'Called number — verify identity' : 'Not extracted')}</small>
       </label>)}
       {user?.role==='counsellor' && <div className="form-actions"><label style={{display:'flex',alignItems:'center',gap:10}}><input style={{width:16,height:16,margin:0}} type="checkbox" checked={verified} onChange={e=>setVerified(e.target.checked)}/> I verified the identity and details with the family.</label><button disabled={!verified||busy} type="submit">Confirm & Register</button></div>}
     </form>
   </section>;
 }
+

@@ -4,6 +4,7 @@ import { api, apiBlob } from '../api';
 import { useAuth } from '../auth';
 import { AnalysisView, TranscriptView } from '../components/AnalysisView';
 import { VoiceRegistrationReview } from '../components/VoiceRegistrationReview';
+import { PhoneCounselling } from '../components/PhoneCounselling';
 import { VoiceRecorder } from '../components/VoiceRecorder';
 import { Field, Page, TranslatedBadge } from '../components/ui';
 import { formatDuration, formatWhen, messageOf, personName } from '../format';
@@ -107,6 +108,7 @@ export function NewSessionPage() {
           } catch(err) {setError(messageOf(err));} finally {setVoiceBusy(false);}
         }}>Start AI Voice Registration</button></div>
       </section> : null}
+      {user?.role === 'counsellor' && <PhoneCounselling language={form.language} />}
       {user?.role === 'counsellor' && <button type="button" className="secondary" onClick={()=>setManual(!manual)}>{manual ? 'Hide manual registration' : 'Manual registration (optional)'}</button>}
       {(manual || user?.role !== 'counsellor') && <form
         className="card form-grid"
@@ -203,12 +205,12 @@ export function SessionPage() {
   }, [bundle?.transcript?.source, bundle?.transcript?.text]);
 
   useEffect(() => {
-    if (bundle?.session.status !== 'processing') return;
+    if (bundle?.session.status !== 'processing' && !bundle?.session.phoneCallActive) return;
     const timer = window.setInterval(() => {
       load(true).catch(() => undefined);
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [bundle?.session.status, id]);
+  }, [bundle?.session.status, bundle?.session.phoneCallActive, id]);
 
   useEffect(() => {
     if (!bundle?.audio || !id) {
@@ -237,7 +239,7 @@ export function SessionPage() {
   const active = panel || (session.status === 'completed' ? 'analysis' : 'record');
   const steps: Array<{ key: MessageKey; on: boolean; bad?: boolean }> = [
     { key: 'pipeline.record', on: true },
-    { key: 'pipeline.upload', on: session.status !== 'in_progress' },
+    { key: 'pipeline.upload', on: Boolean(bundle.audio) || session.status !== 'in_progress' && !session.phoneCallState },
     { key: 'pipeline.transcribe', on: ['processing', 'completed', 'failed'].includes(session.status) },
     { key: 'pipeline.analyse', on: ['processing', 'completed', 'failed'].includes(session.status), bad: session.status === 'failed' },
     { key: 'pipeline.done', on: session.status === 'completed' },
@@ -293,6 +295,13 @@ export function SessionPage() {
       </div>
       {error ? <div className="banner danger">{error}</div> : null}
       {session.status === 'failed' ? <div className="banner danger">{session.processingError || t('sessions.failed')}</div> : null}
+      {session.phoneCallState && <section className="card stack">
+        <h2>Phone counselling</h2>
+        <p>{session.phoneCallContact === 'student' ? 'Student' : 'Parent'} mobile: {session.phoneCallNumber}</p>
+        <p role="status"><strong>{{starting:'Connecting to phone service',queued:'Calling counsellor, then contact','in-progress':'Call in progress — recording automatically','awaiting-recording':'Call ended — waiting for the recording',imported:'Recording received — automatic analysis',failed:'Call or recording unsuccessful'}[session.phoneCallState]}</strong></p>
+        {session.phoneCallActive && <p className="muted">Answer on your mobile and speak normally. After hanging up, the recording is retrieved automatically, even if you leave this page.</p>}
+        {session.phoneCallActive && session.processingError && <div className="banner danger">{session.processingError}</div>}
+      </section>}
       {phase === 'uploading' ? <div className="card processing-card"><span className="spinner" /> {t('sessions.uploading')}</div> : null}
       {session.status === 'processing' || phase === 'processing' ? (
         <div className="card processing-card"><span className="spinner" /> {t('sessions.processing')}</div>
@@ -321,7 +330,7 @@ export function SessionPage() {
               <div className="row-between">
                 <strong>{formatDuration(bundle.audio?.durationSeconds || session.durationSeconds)}</strong>
                 <div style={{ display: 'flex', gap: '0.4rem' }}>
-                  {session.status !== 'processing' ? (
+                  {session.status !== 'processing' && !session.phoneCallState ? (
                     <button
                       type="button"
                       className="secondary"
@@ -355,8 +364,8 @@ export function SessionPage() {
               <audio controls src={playback} />
             </section>
           ) : null}
-          {!playback && session.status !== 'processing' ? <VoiceRecorder disabled={phase !== 'idle'} submitting={phase === 'uploading'} onSubmit={submit} autoSubmitOnStop={session.voiceRegistration} /> : null}
-          {!bundle.transcript && session.status !== 'processing' ? (
+          {!playback && !session.phoneCallState && session.status !== 'processing' ? <VoiceRecorder disabled={phase !== 'idle'} submitting={phase === 'uploading'} onSubmit={submit} autoSubmitOnStop={session.voiceRegistration} /> : null}
+          {!bundle.transcript && !session.phoneCallState && session.status !== 'processing' ? (
             <form className="card stack" onSubmit={submitText}>
               <h2>{t('text.heading')}</h2>
               <p className="muted">{t('text.hint')}</p>
@@ -635,3 +644,4 @@ function ReferenceScriptCard() {
     </form>
   );
 }
+

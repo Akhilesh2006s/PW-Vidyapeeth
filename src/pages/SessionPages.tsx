@@ -67,6 +67,7 @@ export function NewSessionPage() {
   const [error, setError] = useState('');
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [manual, setManual] = useState(false);
   const { user } = useAuth();
   const [students, setStudents] = useState<Student[]>([]);
   const [parents, setParents] = useState<Parent[]>([]);
@@ -96,7 +97,8 @@ export function NewSessionPage() {
       {user?.role === 'counsellor' ? <section className="card stack">
         <h2>AI Voice Registration</h2>
         <p>Start counselling without creating student or parent profiles first. Ask for their details during the conversation.</p>
-        <label><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> All participants have agreed to recording and AI processing.</label>
+        <Field label={t('common.language')}><select value={form.language} onChange={e=>setForm({...form,language:e.target.value as SpokenLanguage})}>{languages.map(language=><option key={language} value={language}>{t(`lang.${language}`)}</option>)}</select></Field>
+        <label style={{display:'flex',alignItems:'center',gap:10}}><input style={{width:16,height:16,flexShrink:0,margin:0}} type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> All participants have agreed to recording and AI processing.</label>
         <div><button type="button" disabled={!consent || voiceBusy} onClick={async () => {
           setVoiceBusy(true); setError('');
           try {
@@ -105,7 +107,8 @@ export function NewSessionPage() {
           } catch(err) {setError(messageOf(err));} finally {setVoiceBusy(false);}
         }}>Start AI Voice Registration</button></div>
       </section> : null}
-      <form
+      {user?.role === 'counsellor' && <button type="button" className="secondary" onClick={()=>setManual(!manual)}>{manual ? 'Hide manual registration' : 'Manual registration (optional)'}</button>}
+      {(manual || user?.role !== 'counsellor') && <form
         className="card form-grid"
         onSubmit={async (event) => {
           event.preventDefault();
@@ -158,7 +161,7 @@ export function NewSessionPage() {
         <div className="form-actions">
           <button type="submit">{t('sessions.start')}</button>
         </div>
-      </form>
+      </form>}
     </Page>
   );
 }

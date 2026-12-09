@@ -16,7 +16,7 @@ export function VoiceRegistrationReview({session,onConfirmed}:{session:Session;o
   const [verified,setVerified]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
-  if(session.registrationStatus==='confirmed') return <section className="card"><h2>Voice registration completed</h2><p>{session.studentName} and {session.parentName} are linked to this session.</p></section>;
+  if(session.registrationStatus==='confirmed') return <section className="card"><h2>Voice registration completed</h2><p>{session.studentName} and {session.parentName} are linked to this session.</p><p>Current application stage: <strong>{session.admission && typeof session.admission === 'object' ? session.admission.stage : 'No linked application'}</strong></p><p className="muted">Application stages are changed manually in Admissions.</p></section>;
   return <section className="card stack">
     <h2>AI Extracted Information</h2>
     <p>{session.registrationStatus==='unavailable'?'Extraction was unavailable. Enter verified details to register.':'Review extracted details against the conversation. Missing information must be confirmed; AI suggestions are not verified identities.'}</p>

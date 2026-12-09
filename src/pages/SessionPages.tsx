@@ -176,6 +176,7 @@ export function SessionPage() {
   const [phase, setPhase] = useState<'idle' | 'uploading' | 'processing'>('idle');
   const [playback, setPlayback] = useState<string | null>(null);
   const [conversation, setConversation] = useState('');
+  const [callRecordingConsent, setCallRecordingConsent] = useState(false);
   const [followAction, setFollowAction] = useState('');
   const [points, setPoints] = useState<string[]>([]);
 
@@ -192,6 +193,7 @@ export function SessionPage() {
   }
 
   useEffect(() => {
+    setCallRecordingConsent(false);
     load().catch(() => undefined);
     api<{ data: CoveragePoint[] }>('/coverage-points')
       .then((response) => setPoints(response.data.map((point) => point.text)))
@@ -205,12 +207,12 @@ export function SessionPage() {
   }, [bundle?.transcript?.source, bundle?.transcript?.text]);
 
   useEffect(() => {
-    if (bundle?.session.status !== 'processing' && !bundle?.session.phoneCallActive) return;
+    if (bundle?.session.status !== 'processing') return;
     const timer = window.setInterval(() => {
       load(true).catch(() => undefined);
     }, 2000);
     return () => window.clearInterval(timer);
-  }, [bundle?.session.status, bundle?.session.phoneCallActive, id]);
+  }, [bundle?.session.status, id]);
 
   useEffect(() => {
     if (!bundle?.audio || !id) {
@@ -239,7 +241,7 @@ export function SessionPage() {
   const active = panel || (session.status === 'completed' ? 'analysis' : 'record');
   const steps: Array<{ key: MessageKey; on: boolean; bad?: boolean }> = [
     { key: 'pipeline.record', on: true },
-    { key: 'pipeline.upload', on: Boolean(bundle.audio) || session.status !== 'in_progress' && !session.phoneCallState },
+    { key: 'pipeline.upload', on: Boolean(bundle.audio) || session.status !== 'in_progress' && !session.directCall },
     { key: 'pipeline.transcribe', on: ['processing', 'completed', 'failed'].includes(session.status) },
     { key: 'pipeline.analyse', on: ['processing', 'completed', 'failed'].includes(session.status), bad: session.status === 'failed' },
     { key: 'pipeline.done', on: session.status === 'completed' },
@@ -252,9 +254,10 @@ export function SessionPage() {
       const form = new FormData();
       form.append('audio', blob, filename || 'counselling.webm');
       form.append('durationSeconds', String(durationSeconds));
+      if (session.directCall) form.append('recordingConsent', String(callRecordingConsent));
       await api(`/sessions/${id}/audio`, { method: 'POST', body: form });
       setPhase('processing');
-      await api(`/sessions/${id}/process`, { method: 'POST' });
+      if (!session.directCall) await api(`/sessions/${id}/process`, { method: 'POST' });
       await load();
     } catch (err) {
       setPhase('idle');
@@ -295,12 +298,15 @@ export function SessionPage() {
       </div>
       {error ? <div className="banner danger">{error}</div> : null}
       {session.status === 'failed' ? <div className="banner danger">{session.processingError || t('sessions.failed')}</div> : null}
-      {session.phoneCallState && <section className="card stack">
+      {session.directCall && <section className="card stack">
         <h2>Phone counselling</h2>
-        <p>{session.phoneCallContact === 'student' ? 'Student' : 'Parent'} mobile: {session.phoneCallNumber}</p>
-        <p role="status"><strong>{{starting:'Connecting to phone service',queued:'Calling counsellor, then contact','in-progress':'Call in progress — recording automatically','awaiting-recording':'Call ended — waiting for the recording',imported:'Recording received — automatic analysis',failed:'Call or recording unsuccessful'}[session.phoneCallState]}</strong></p>
-        {session.phoneCallActive && <p className="muted">Answer on your mobile and speak normally. After hanging up, the recording is retrieved automatically, even if you leave this page.</p>}
-        {session.phoneCallActive && session.processingError && <div className="banner danger">{session.processingError}</div>}
+        <p>{session.directCall.contactRole === 'student' ? 'Student' : 'Parent / guardian'} mobile: <strong>{session.directCall.phone}</strong></p>
+        {!bundle.audio && session.status !== 'processing' && <>
+          <p>Tap Call Now on a mobile device to open its dialer. On a desktop without a calling app, dial this number manually on your phone.</p>
+          <div><a className="btn" href={`tel:${session.directCall.phone}`}>Call Now</a></div>
+          <p className="muted">Get permission before recording, use your phone's supported call recording feature, and return here to upload the saved file. The application does not detect call connection, call ending or capture SIM audio automatically.</p>
+        </>}
+        {bundle.audio && <p role="status">Recording uploaded. Analysis uses the existing AI registration workflow.</p>}
       </section>}
       {phase === 'uploading' ? <div className="card processing-card"><span className="spinner" /> {t('sessions.uploading')}</div> : null}
       {session.status === 'processing' || phase === 'processing' ? (
@@ -330,12 +336,13 @@ export function SessionPage() {
               <div className="row-between">
                 <strong>{formatDuration(bundle.audio?.durationSeconds || session.durationSeconds)}</strong>
                 <div style={{ display: 'flex', gap: '0.4rem' }}>
-                  {session.status !== 'processing' && !session.phoneCallState ? (
+                  {session.status !== 'processing' && !(session.directCall && session.registrationStatus === 'confirmed') ? (
                     <button
                       type="button"
                       className="secondary"
                       onClick={async () => {
                         await api(`/sessions/${id}/audio`, { method: 'DELETE' });
+                        setCallRecordingConsent(false);
                         await load();
                       }}
                     >
@@ -364,8 +371,14 @@ export function SessionPage() {
               <audio controls src={playback} />
             </section>
           ) : null}
-          {!playback && !session.phoneCallState && session.status !== 'processing' ? <VoiceRecorder disabled={phase !== 'idle'} submitting={phase === 'uploading'} onSubmit={submit} autoSubmitOnStop={session.voiceRegistration} /> : null}
-          {!bundle.transcript && !session.phoneCallState && session.status !== 'processing' ? (
+          {!playback && (!session.directCall || !bundle.audio) && session.status !== 'processing' && !(session.directCall && session.registrationStatus === 'confirmed') ? <>
+            {session.directCall && <section className="card stack">
+              <h2>Upload call recording</h2>
+              <label style={{display:'flex',alignItems:'center',gap:10}}><input style={{width:16,height:16,flexShrink:0,margin:0}} type="checkbox" checked={callRecordingConsent} onChange={e=>setCallRecordingConsent(e.target.checked)} disabled={phase !== 'idle'} /> I confirm this is the recording of this contact, the number belongs to the selected person, and everyone (including the guardian when applicable) agreed to recording and AI processing.</label>
+            </section>}
+            <VoiceRecorder key={session.id} disabled={phase !== 'idle' || Boolean(session.directCall && !callRecordingConsent)} submitting={phase === 'uploading'} onSubmit={submit} autoSubmitOnStop={session.voiceRegistration && !session.directCall} uploadOnly={Boolean(session.directCall)} />
+          </> : null}
+          {!bundle.transcript && !session.directCall && session.status !== 'processing' ? (
             <form className="card stack" onSubmit={submitText}>
               <h2>{t('text.heading')}</h2>
               <p className="muted">{t('text.hint')}</p>

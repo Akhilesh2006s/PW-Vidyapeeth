@@ -16,8 +16,10 @@ export function VoiceRecorder({
   submitting,
   onSubmit,
   autoSubmitOnStop = false,
+  uploadOnly = false,
 }: {
   autoSubmitOnStop?: boolean;
+  uploadOnly?: boolean;
   disabled?: boolean;
   submitting?: boolean;
   onSubmit: (blob: Blob, durationSeconds: number, filename: string) => Promise<void>;
@@ -230,7 +232,7 @@ export function VoiceRecorder({
       <div className="recorder-top">
         <div>
           <strong>{label}</strong>
-          <p>{t('recorder.hint')}</p>
+          <p>{uploadOnly ? 'Select the saved call recording from your device.' : t('recorder.hint')}</p>
         </div>
         <div>
           <div className="muted">{t('recorder.duration')}</div>
@@ -247,9 +249,9 @@ export function VoiceRecorder({
       <div className="recorder-actions">
         {state === 'idle' ? (
           <>
-            <button type="button" onClick={start} disabled={disabled || submitting}>
+            {!uploadOnly && <button type="button" onClick={start} disabled={disabled || submitting}>
               {t('recorder.start')}
-            </button>
+            </button>}
             <button
               type="button"
               className="secondary"
@@ -295,7 +297,7 @@ export function VoiceRecorder({
               </span>
             ) : null}
             <button type="button" onClick={submit} disabled={submitting || disabled}>
-              {submitting ? t('common.loading') : t('recorder.submit')}
+              {submitting ? t('common.loading') : uploadOnly ? 'Upload & Auto Analyse' : t('recorder.submit')}
             </button>
             <button type="button" className="secondary" onClick={discard} disabled={submitting}>
               {t('recorder.delete')}
@@ -306,3 +308,4 @@ export function VoiceRecorder({
     </section>
   );
 }
+

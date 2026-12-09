@@ -1,60 +1,55 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { messageOf } from '../format';
 import type { Session, SpokenLanguage } from '../types';
 import { Field } from './ui';
 
-export function PhoneCounselling({language}:{language:SpokenLanguage}) {
+export function PhoneCounselling({ language }: { language: SpokenLanguage }) {
   const navigate = useNavigate();
-  const [config,setConfig] = useState<{configured:boolean;agentReady:boolean}|null>(null);
-  const [spokenLanguage,setSpokenLanguage] = useState<SpokenLanguage>(language);
-  const [contactRole,setContactRole] = useState<'parent'|'student'>('parent');
-  const [phone,setPhone] = useState('');
-  const [consent,setConsent] = useState(false);
-  const [busy,setBusy] = useState(false);
-  const [error,setError] = useState('');
-  const request = useRef<string|null>(null);
-  useEffect(()=>{
-    api<{data:{configured:boolean;agentReady:boolean}}>('/sessions/phone-call/config')
-      .then(r=>setConfig(r.data)).catch(e=>setError(messageOf(e)));
-  },[]);
-  const validPhone = /^(?:\+?91)?[6-9]\d{9}$/.test(phone.replace(/[\s()-]/g,''));
+  const [spokenLanguage, setSpokenLanguage] = useState<SpokenLanguage>(language);
+  const [contactRole, setContactRole] = useState<'parent' | 'student'>('parent');
+  const [phone, setPhone] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pending = useRef(false);
+  const validPhone = /^(?:\+?91)?[6-9]\d{9}$/.test(phone.replace(/[\s()-]/g, ''));
   return <section className="card stack">
     <h2>Phone Counselling</h2>
-    <p>Enter the parent or student's mobile number. Answer the call on your registered mobile; the other participant is connected automatically. No manual student or parent registration is required.</p>
-    {config && !config.configured && <div className="banner">Phone calling is not configured. Ask your administrator to enable the telephony provider.</div>}
-    {config?.configured && !config.agentReady && <div className="banner">Your counsellor account must have a valid mobile number. Ask your administrator to update it.</div>}
+    <p>Call a parent or student using your normal mobile SIM. No separate calling provider is required. After the call, upload the recording for AI analysis and registration.</p>
     {error && <div role="alert" className="banner danger">{error}</div>}
-    <form className="stack" onSubmit={async e=>{
+    <form className="stack" onSubmit={async e => {
       e.preventDefault();
-      if (!config?.configured || !config.agentReady || !validPhone || !consent || busy) return;
-      setBusy(true);setError('');
+      if (!validPhone || pending.current) return;
+      pending.current = true;
+      setBusy(true); setError('');
       try {
-        request.current ||= crypto.randomUUID();
-        const response = await api<{data:Session}>('/sessions/phone-call',{method:'POST',body:JSON.stringify({
-          phone,contactRole,language:spokenLanguage,recordingConsent:consent,requestId:request.current,
-        })});
-        navigate('/sessions/'+response.data.id);
-      } catch(e) {setError(messageOf(e));}
-      finally {setBusy(false);}
+        const response = await api<{ data: Session }>('/sessions', {
+          method: 'POST',
+          body: JSON.stringify({
+            voiceRegistration: true, language: spokenLanguage,
+            title: 'Phone counselling', directCall: { phone, contactRole },
+          }),
+        });
+        navigate('/sessions/' + response.data.id);
+      } catch (err) { setError(messageOf(err)); }
+      finally { pending.current = false; setBusy(false); }
     }}>
       <Field label="Spoken language">
-        <select value={spokenLanguage} disabled={busy} onChange={e=>{setSpokenLanguage(e.target.value as SpokenLanguage);request.current=null;}}>
+        <select value={spokenLanguage} disabled={busy} onChange={e => setSpokenLanguage(e.target.value as SpokenLanguage)}>
           <option value="mixed">Telugu + English</option><option value="te">Telugu</option><option value="en">English</option>
         </select>
       </Field>
       <Field label="Calling">
-        <select disabled={busy} value={contactRole} onChange={e=>{setContactRole(e.target.value as 'parent'|'student');setConsent(false);request.current=null;}}><option value="parent">Parent / guardian</option><option value="student">Student</option></select>
+        <select disabled={busy} value={contactRole} onChange={e => setContactRole(e.target.value as 'parent' | 'student')}>
+          <option value="parent">Parent / guardian</option><option value="student">Student</option>
+        </select>
       </Field>
-      <Field label={contactRole==='parent'?'Parent / guardian mobile number':'Student mobile number'}>
-        <input type="tel" autoComplete="tel" placeholder="+91 98765 43210" required value={phone} disabled={busy} onChange={e=>{setPhone(e.target.value);setConsent(false);request.current=null;}}/>
+      <Field label={contactRole === 'parent' ? 'Parent / guardian mobile number' : 'Student mobile number'}>
+        <input type="tel" autoComplete="tel" placeholder="+91 98765 43210" required value={phone} disabled={busy} onChange={e => setPhone(e.target.value)} />
       </Field>
-      <label style={{display:'flex',alignItems:'center',gap:10}}>
-        <input style={{width:16,height:16,flexShrink:0,margin:0}} type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/>
-        I verified the contact number and all participants (including the guardian when applicable) have agreed to call recording and AI processing before the call.
-      </label>
-      <div><button type="submit" disabled={!config?.configured || !config.agentReady || !consent || !validPhone || busy}>{busy?'Connecting…':'Call & Auto Analyse'}</button></div>
+      <p className="muted">Obtain permission from everyone (and the guardian when applicable) before recording. Your phone must support recording and exporting the file. The browser cannot automatically record SIM calls.</p>
+      <div><button type="submit" disabled={!validPhone || busy}>{busy ? 'Preparing…' : 'Prepare phone call'}</button></div>
     </form>
   </section>;
 }
